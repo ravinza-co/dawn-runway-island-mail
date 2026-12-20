@@ -2,7 +2,7 @@
 // Altitude, speed, heading compass tape, score, rings, throttle, fuel,
 // gear and flaps stay readable in all four judged screenshots, with an
 // objective banner and quest pills showing the mail run's progress.
-import { RINGS, RUNWAY, nextRing, ringsDone, bearingTo, distanceTo } from './rings-course.js';
+import { RINGS, RUNWAY, nextRing, ringsDone, bearingTo } from './rings-course.js';
 import { ROTATE_KT, stallSpeedKt } from './flight-model.js';
 
 const W = 1280;
@@ -24,13 +24,14 @@ function objectiveText(state) {
   if (state.phase === 'landed') return 'Mail delivered! Press R to fly again';
   if (state.phase === 'ground') {
     return state.speedKt >= ROTATE_KT - 6
-      ? 'ROTATE! Pull back (W / ↑) — gear up with G'
+      ? `Runway 09 east · rotate ${ROTATE_KT} kt · gear up with G`
       : 'Take off east on runway 09 — Shift for throttle';
   }
   const ring = nextRing(state);
   if (ring) {
-    const dist = Math.round(distanceTo(state, ring));
-    return `Thread RING ${ring.n} · ${ring.label} · ${dist} m · ${ring.altFt} ft`;
+    // Distance lives on the in-world ring label; the banner adds the
+    // target altitude + how to find it, never the same line twice.
+    return `Thread RING ${ring.n} · ${ring.label} · ${ring.altFt} ft — follow the light pillar`;
   }
   return 'All rings threaded — land on runway 09, gear DOWN (G)';
 }
@@ -38,10 +39,12 @@ function objectiveText(state) {
 function paintCompass(ctx, state) {
   const cx = W / 2;
   const y = 14;
-  ctx.fillStyle = 'rgba(10,20,32,0.82)';
+  ctx.fillStyle = 'rgba(8,16,26,0.94)';
+  ctx.strokeStyle = 'rgba(255,210,62,0.55)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(cx - 230, y, 460, 46, 10);
-  ctx.fill();
+  ctx.fill(); ctx.stroke();
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(cx - 230, y, 460, 46, 10);
@@ -169,7 +172,8 @@ function paintPanel(ctx, state) {
     ctx.strokeStyle = state.ringsPassed[i] ? '#35e065' : '#5a7186';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(672 + (i % 4) * 24, top + 52 + Math.floor(i / 4) * 26, 8, 0, Math.PI * 2);
+    // Pips sit clear of the RINGS THREADED label and the big count.
+    ctx.arc(692 + (i % 4) * 20, top + 58 + Math.floor(i / 4) * 26, 7, 0, Math.PI * 2);
     ctx.stroke();
   });
 
@@ -350,13 +354,13 @@ export function paintHud(ctx, state, bestScore) {
 export function paintLandingCard(ctx, state) {
   if (state.phase !== 'landed' || !state.touchdown) return;
   const td = state.touchdown;
-  const x = W / 2 - 270;
-  const y = 156;
+  const x = W / 2 - 262;
+  const y = 150;
   ctx.fillStyle = 'rgba(10,22,34,0.94)';
   ctx.strokeStyle = '#ffd23e';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(x, y, 540, 240, 18);
+  ctx.roundRect(x, y, 524, 224, 18);
   ctx.fill(); ctx.stroke();
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd23e';
@@ -373,11 +377,11 @@ export function paintLandingCard(ctx, state) {
     `Centreline ${Math.abs(Math.round(td.centrelineM))} m off`,
     `Landing bonus +${td.bonus} pts`,
   ];
-  lines.forEach((line, i) => ctx.fillText(line, W / 2 - 28, y + 86 + i * 34));
+  lines.forEach((line, i) => ctx.fillText(line, W / 2 - 28, y + 84 + i * 32));
   ctx.textAlign = 'center';
   ctx.fillStyle = '#9fe8b0';
   ctx.font = 'bold 24px "Trebuchet MS", sans-serif';
-  ctx.fillText(`RINGS ${ringsDone(state)}/8 · FINAL SCORE ${state.score}`, W / 2, y + 216);
+  ctx.fillText(`RINGS ${ringsDone(state)}/8 · FINAL SCORE ${state.score}`, W / 2, y + 202);
   ctx.textAlign = 'left';
 }
 

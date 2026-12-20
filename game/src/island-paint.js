@@ -583,9 +583,24 @@ function paintShadow(ctx, state, project) {
 // The mail plane, big and centre-frame, seen from behind and above.
 function paintPlane(ctx, state, t) {
   const cx = W / 2;
-  const cy = 372 - state.pitchDeg * 2.2 + Math.sin(t * 2.1) * 2.5;
+  // Landed rollout sits lower so the grade card never hides the plane.
+  const cy = 372 - state.pitchDeg * 2.2 + Math.sin(t * 2.1) * 2.5
+    + (state.phase === 'landed' ? 66 : 0);
   ctx.save();
   ctx.translate(cx, cy);
+  // Contact shadow (unrotated): grounds the aircraft on the runway
+  // and fades with altitude, so it never reads as floating clip-art.
+  const aglFt = state.phase === 'flying' ? Math.max(0, state.altFt - 35) : 0;
+  const shadowA = Math.max(0.05, 0.38 - aglFt * 0.00045);
+  const shadowR = 235 - Math.min(90, aglFt * 0.09);
+  ctx.fillStyle = `rgba(18,24,18,${shadowA})`;
+  ctx.beginPath();
+  ctx.ellipse(10, 104 + Math.min(46, aglFt * 0.05), shadowR, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `rgba(18,24,18,${shadowA * 0.55})`;
+  ctx.beginPath();
+  ctx.ellipse(10, 104 + Math.min(46, aglFt * 0.05), shadowR * 0.62, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.rotate(state.bankDeg * Math.PI / 180 * 0.92);
   const blink = Math.sin(t * 5.2) > 0.55;
   // Wingtip vapour trails when fast and airborne: speed you can see.
@@ -689,17 +704,37 @@ function paintPlane(ctx, state, t) {
   ctx.quadraticCurveTo(-4, -62, -9, -40);
   ctx.stroke();
   ctx.lineCap = 'butt';
-  // Propeller blur disc at the nose.
+  // Propeller: pale blur disc + blade streaks + spinner cone, so it
+  // reads as a spinning prop at the nose, not a floating halo.
   if (state.throttle > 0.03 || state.speedKt > 8) {
-    ctx.fillStyle = 'rgba(40,44,52,0.20)';
+    ctx.fillStyle = 'rgba(210,220,230,0.13)';
     ctx.beginPath();
-    ctx.ellipse(0, -122, 74, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -124, 62, 11, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(40,44,52,0.35)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(235,242,248,0.45)';
+    ctx.lineWidth = 2.5;
+    for (const [a0, a1] of [[0.15, 1.25], [1.9, 3.0], [3.3, 4.4], [5.05, 6.1]]) {
+      ctx.beginPath();
+      ctx.ellipse(0, -124, 62, 11, 0, a0, a1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#c73e33';
     ctx.beginPath();
-    ctx.ellipse(0, -122, 74, 13, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.moveTo(-9, -116); ctx.lineTo(9, -116); ctx.lineTo(0, -134);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.arc(-3, -124, 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // Touchdown tyre smoke on the rollout.
+  if (state.phase === 'landed') {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i += 1) {
+        ctx.fillStyle = `rgba(245,245,240,${0.34 - i * 0.07})`;
+        ctx.beginPath();
+        ctx.ellipse(side * (50 + i * 17), 88 + i * 3, 15 + i * 7, 8 + i * 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
   // Tailplane + fin with registration stripe.
   ctx.fillStyle = '#f4f1e8';

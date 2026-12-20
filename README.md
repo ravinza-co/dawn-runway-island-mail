@@ -14,8 +14,10 @@ runway for a graded touchdown before the fuel runs dry. Chase view over
 recognisable terrain: sea, sandy shore, patchwork fields, a village with
 lit windows, a sweeping lighthouse, hills, and the runway with threshold
 markings, edge lights and PAPI glide lights. The aircraft stays big and
-centre-frame with banking wings, prop blur, lit nav lights and a ground
-shadow, above a lit instrument panel. The dawn world is painted live:
+centre-frame with banking wings, a spinning prop with spinner cone, lit
+nav lights and an altitude-fading contact shadow, above a lit instrument
+panel. Touchdown kicks up tyre smoke on the rollout, and the landing
+grade card sits clear of the aircraft so the graded arrival stays visible. The dawn world is painted live:
 shaded clouds with lit tops, fading stars, a bird skein, sun glitter on
 the sea, hedgerow-seamed fields, layered pines, a light pillar and
 orbiting markers on the target ring, wingtip vapour trails at speed,
