@@ -3,7 +3,7 @@
 // gear and flaps stay readable in all four judged screenshots, with an
 // objective banner and quest pills showing the mail run's progress.
 import { RINGS, RUNWAY, nextRing, ringsDone, bearingTo, distanceTo } from './rings-course.js';
-import { ROTATE_KT } from './flight-model.js';
+import { ROTATE_KT, stallSpeedKt } from './flight-model.js';
 
 const W = 1280;
 
@@ -83,7 +83,7 @@ function paintCompass(ctx, state) {
   ctx.textAlign = 'left';
 }
 
-function dial(ctx, x, y, label, value, unit, accent) {
+function dial(ctx, x, y, label, value, unit, accent, sub = '', subColour = '#8fb8d8') {
   ctx.fillStyle = '#101c28';
   ctx.strokeStyle = accent;
   ctx.lineWidth = 2.5;
@@ -92,14 +92,19 @@ function dial(ctx, x, y, label, value, unit, accent) {
   ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#9fd8ff';
   ctx.font = 'bold 16px "Trebuchet MS", sans-serif';
-  ctx.fillText(label, x + 14, y + 26);
+  ctx.fillText(label, x + 14, y + 24);
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 40px "Trebuchet MS", sans-serif';
-  ctx.fillText(value, x + 14, y + 68);
+  ctx.font = 'bold 38px "Trebuchet MS", sans-serif';
+  ctx.fillText(value, x + 14, y + 62);
   const vw = ctx.measureText(value).width;
   ctx.fillStyle = accent;
   ctx.font = 'bold 19px "Trebuchet MS", sans-serif';
-  ctx.fillText(unit, x + 20 + vw, y + 68);
+  ctx.fillText(unit, x + 20 + vw, y + 62);
+  if (sub) {
+    ctx.fillStyle = subColour;
+    ctx.font = 'bold 14px "Trebuchet MS", sans-serif';
+    ctx.fillText(sub, x + 14, y + 83);
+  }
 }
 
 function bar(ctx, x, y, w, label, pct, colour, valueText) {
@@ -132,9 +137,20 @@ function paintPanel(ctx, state) {
   ctx.fillStyle = '#ffd23e';
   ctx.fillRect(0, top, W, 3);
 
-  dial(ctx, 22, top + 18, 'ALTITUDE', String(Math.max(0, Math.round(state.altFt))), 'ft', '#7fd4ff');
-  dial(ctx, 206, top + 18, 'SPEED', String(Math.round(state.speedKt)), 'kt', '#9fe8b0');
-  dial(ctx, 390, top + 18, 'SCORE', String(state.score), 'pts', '#ffd23e');
+  const vs = Math.round(state.vsFpm / 10) * 10;
+  const vsText = state.phase === 'flying'
+    ? `V/S ${vs > 0 ? '▲ +' : vs < 0 ? '▼ ' : '— '}${vs} ft/min`
+    : 'V/S — ft/min';
+  dial(ctx, 22, top + 18, 'ALTITUDE', String(Math.max(0, Math.round(state.altFt))), 'ft', '#7fd4ff',
+    vsText, vs < -600 ? '#ff9d8a' : '#8fb8d8');
+  const margin = Math.round(state.speedKt - stallSpeedKt(state));
+  dial(ctx, 206, top + 18, 'SPEED', String(Math.round(state.speedKt)), 'kt', '#9fe8b0',
+    state.phase === 'flying'
+      ? (margin < 8 ? `⚠ STALL +${margin} kt` : `STALL MARGIN +${margin} kt`)
+      : `ROTATE ${ROTATE_KT} kt`,
+    margin < 8 && state.phase === 'flying' ? '#ff9d8a' : '#8fb8d8');
+  dial(ctx, 390, top + 18, 'SCORE', String(state.score), 'pts', '#ffd23e',
+    `RING +250 EACH`);
 
   // Rings counter with mini ring pips.
   ctx.fillStyle = '#101c28';
@@ -215,6 +231,62 @@ function paintNextRingArrow(ctx, state) {
   ctx.textAlign = 'left';
 }
 
+// Mini attitude ball, top-right under the wind pill: blue over
+// brown, horizon rolls with bank and slides with pitch, fixed
+// aircraft symbol in the middle. Real instrument, live every frame.
+function paintAttitude(ctx, state) {
+  const cx = W - 92;
+  const cy = 118;
+  const r = 46;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.translate(cx, cy);
+  ctx.rotate(-state.bankDeg * Math.PI / 180);
+  const pitchPx = Math.max(-30, Math.min(30, state.pitchDeg * 2.2));
+  ctx.fillStyle = '#3d7fb8';
+  ctx.fillRect(-r - 8, -r - 8, (r + 8) * 2, r + 8 + pitchPx);
+  ctx.fillStyle = '#8a5a34';
+  ctx.fillRect(-r - 8, pitchPx, (r + 8) * 2, r + 8);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-r - 8, pitchPx - 1.5, (r + 8) * 2, 3);
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 2;
+  for (const off of [-22, 22]) {
+    ctx.beginPath();
+    ctx.moveTo(-14, pitchPx + off);
+    ctx.lineTo(14, pitchPx + off);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(10,20,32,0.9)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  // Fixed aircraft symbol + label.
+  ctx.strokeStyle = '#ffd23e';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - 30, cy); ctx.lineTo(cx - 10, cy);
+  ctx.moveTo(cx + 10, cy); ctx.lineTo(cx + 30, cy);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd23e';
+  ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.lineCap = 'butt';
+  ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(10,20,32,0.82)';
+  ctx.beginPath();
+  ctx.roundRect(cx - 44, cy + r + 4, 88, 22, 7);
+  ctx.fill();
+  ctx.fillStyle = '#ffe9b0';
+  ctx.fillText('ATTITUDE', cx, cy + r + 20);
+  ctx.textAlign = 'left';
+}
+
 export function paintHud(ctx, state, bestScore) {
   // Quest checklist, top-left: the whole mail run at a glance,
   // stacked clear of the centre compass tape.
@@ -241,6 +313,7 @@ export function paintHud(ctx, state, bestScore) {
   }
 
   paintCompass(ctx, state);
+  paintAttitude(ctx, state);
 
   // Objective banner under the compass.
   const objective = objectiveText(state);

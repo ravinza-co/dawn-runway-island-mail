@@ -43,9 +43,9 @@ export function stageShot(name) {
     // Final approach to runway 09: marked runway and PAPI lights
     // ahead, gear down, landing flaps, all 8 rings threaded.
     Object.assign(state, {
-      phase: 'flying', tookOff: true, x: -980, y: RUNWAY.centreY - 88,
-      altFt: 300, headingDeg: 84, speedKt: 69,
-      pitchDeg: -3, bankDeg: -7, vsFpm: -380, throttle: 0.36,
+      phase: 'flying', tookOff: true, x: -1180, y: RUNWAY.centreY - 130,
+      altFt: 330, headingDeg: 94, speedKt: 69,
+      pitchDeg: -3, bankDeg: -11, vsFpm: -380, throttle: 0.36,
       fuelPct: 71, gearDown: true, flaps: 2, score: 2000, timerS: 238,
       message: 'Final approach — gear DOWN, three greens',
     });

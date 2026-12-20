@@ -106,26 +106,46 @@ function poly(ctx, points, fill) {
   ctx.fill();
 }
 
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((n & 255) * f));
+  return `rgb(${r},${g},${b})`;
+}
+
 function groundColour(x, y, h) {
-  if (h <= 2) return '#2e7fa8';                       // sea
+  // Per-quad hash variation breaks the flat fills into living ground.
+  const hash = ((Math.floor(x / 150) * 73856093) ^ (Math.floor(y / 150) * 19349663)) >>> 0;
+  const vary = 0.92 + (hash % 17) / 100;
+  if (h <= 2) return shade('#2e7fa8', vary);          // sea
   const airfield = Math.abs(y - RUNWAY.centreY) < 430 && Math.abs(x) < 1650;
-  if (h < 48 && !airfield) return '#ecd9a0';          // sandy shore
+  if (h < 48 && !airfield) return shade('#ecd9a0', vary); // sandy shore
   const villageD = Math.hypot(x - LANDMARKS.village.x, y - LANDMARKS.village.y);
-  if (villageD < 430) return '#cbb98a';              // village ground
-  if (h > 440) return '#8a8672';                     // rocky hilltops
-  if (h > 300) return '#5d7d4a';                     // pine slopes
+  if (villageD < 430) return shade('#cbb98a', vary);  // village ground
+  if (h > 440) return shade('#8a8672', vary);         // rocky hilltops
+  if (h > 300) return shade('#5d7d4a', vary);         // pine slopes
   const patch = (Math.floor(x / 440) + Math.floor(y / 440)) % 3;
-  return ['#79b657', '#8fc464', '#d9c46a'][Math.abs(patch)]; // fields
+  return shade(['#79b657', '#8fc464', '#d9c46a'][Math.abs(patch)], vary); // fields
 }
 
 function paintSky(ctx, state, t) {
   const grad = ctx.createLinearGradient(0, 0, 0, 430);
-  grad.addColorStop(0, '#3d5a8f');
-  grad.addColorStop(0.45, '#c97e7a');
-  grad.addColorStop(0.78, '#ffb37a');
-  grad.addColorStop(1, '#ffd9a0');
+  grad.addColorStop(0, '#2c4470');
+  grad.addColorStop(0.32, '#7a6a9e');
+  grad.addColorStop(0.58, '#d98a7e');
+  grad.addColorStop(0.82, '#ffb37a');
+  grad.addColorStop(1, '#ffe3ae');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
+  // Fading dawn stars high in the sky, gone near the horizon glow.
+  const starRng = seeded(777);
+  for (let i = 0; i < 70; i += 1) {
+    const sx = starRng() * W;
+    const sy = starRng() * 150;
+    ctx.fillStyle = `rgba(255,255,255,${0.55 - sy / 320})`;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
   // Sun low in the east: slides across the sky as you turn.
   const rel = ((95 - state.headingDeg + 540) % 360) - 180;
   const sunX = W / 2 + rel * 9;
@@ -139,16 +159,43 @@ function paintSky(ctx, state, t) {
     ctx.fillStyle = '#fff3c4';
     ctx.beginPath(); ctx.arc(sunX, 300, 34, 0, Math.PI * 2); ctx.fill();
   }
-  // Dawn clouds drifting with heading parallax.
-  ctx.fillStyle = 'rgba(255,205,190,0.75)';
+  // Dawn clouds drifting with heading parallax: shaded bellies,
+  // lit tops, so they read as volume instead of flat ovals.
   for (let i = 0; i < 9; i += 1) {
     const cx = ((i * 317 - state.headingDeg * 6 + t * 3) % 1500 + 1500) % 1500 - 110;
     const cy = 52 + (i % 4) * 44;
-    for (const [ox, oy, r] of [[0, 0, 46], [42, 8, 34], [-44, 10, 30]]) {
+    const puffs = [[0, 0, 46], [42, 8, 34], [-44, 10, 30], [8, -14, 30]];
+    ctx.fillStyle = 'rgba(146,96,110,0.55)';
+    for (const [ox, oy, r] of puffs) {
+      ctx.beginPath();
+      ctx.ellipse(cx + ox, cy + oy + 9, r * 1.7, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,214,196,0.88)';
+    for (const [ox, oy, r] of puffs) {
       ctx.beginPath();
       ctx.ellipse(cx + ox, cy + oy, r * 1.7, r * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.fillStyle = 'rgba(255,240,220,0.9)';
+    for (const [ox, oy, r] of puffs) {
+      ctx.beginPath();
+      ctx.ellipse(cx + ox - r * 0.3, cy + oy - r * 0.22, r * 1.05, r * 0.26, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // A loose skein of dawn birds crossing the glow.
+  ctx.strokeStyle = 'rgba(38,34,52,0.75)';
+  ctx.lineWidth = 2.4;
+  const flap = Math.sin(t * 6) * 4;
+  for (let i = 0; i < 7; i += 1) {
+    const bx = ((i * 173 - state.headingDeg * 4 + t * 14) % 1400 + 1400) % 1400 - 60;
+    const by = 120 + (i % 3) * 34 + Math.sin(t + i) * 5;
+    ctx.beginPath();
+    ctx.moveTo(bx - 11, by + flap);
+    ctx.quadraticCurveTo(bx - 4, by - 5, bx, by);
+    ctx.quadraticCurveTo(bx + 4, by - 5, bx + 11, by + flap);
+    ctx.stroke();
   }
 }
 
@@ -169,11 +216,46 @@ function paintTerrain(ctx, project) {
       if (depth > 5600) continue;
       const avgH = [[gx, gy], [gx + step, gy], [gx + step, gy + step], [gx, gy + step]]
         .reduce((sum, [x, y]) => sum + terrainHeightFt(x, y), 0) / 4;
-      quads.push({ corners, depth, colour: groundColour(cx, cy, avgH) });
+      quads.push({ corners, depth, colour: groundColour(cx, cy, avgH), h: avgH });
     }
   }
   quads.sort((a, b) => b.depth - a.depth);
-  for (const quad of quads) poly(ctx, quad.corners, quad.colour);
+  for (const quad of quads) {
+    poly(ctx, quad.corners, quad.colour);
+    // Hedgerow seams between fields, only where they are big enough
+    // on screen to read as detail instead of noise.
+    if (quad.depth < 1700 && quad.h > 48) {
+      ctx.strokeStyle = 'rgba(46,84,40,0.18)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      quad.corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+}
+
+// Sun glitter on the sea: short bright dashes, denser toward the
+// sunrise side, so the water stops reading as a flat blue slab.
+function paintSeaGlitter(ctx, state, project, t) {
+  const rng = seeded(4242);
+  ctx.strokeStyle = 'rgba(255,226,170,0.75)';
+  for (let i = 0; i < 260; i += 1) {
+    const x = (rng() - 0.5) * 7200;
+    const y = (rng() - 0.5) * 5400;
+    if (terrainHeightFt(x, y) > 2) continue;
+    const p = project(x, y, 0);
+    if (!p || p.depth > 5200) continue;
+    const w = Math.max(2, p.scale * (14 + rng() * 22));
+    ctx.globalAlpha = 0.25 + 0.55 * Math.abs(Math.sin(t * 1.7 + i * 1.3));
+    ctx.lineWidth = Math.max(1, p.scale * 1.6);
+    ctx.beginPath();
+    ctx.moveTo(p.x - w / 2, p.y);
+    ctx.lineTo(p.x + w / 2, p.y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  void state;
 }
 
 function paintRunway(ctx, state, project, t) {
@@ -184,7 +266,40 @@ function paintRunway(ctx, state, project, t) {
   const slab = project.polygon([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
     .map(([x, y]) => [x, y, RUNWAY.elevationFt]));
   if (!slab) return;
-  poly(ctx, slab, '#434a54');
+  poly(ctx, slab, '#3b424d');
+  // Rubber touchdown streaks either side of the centreline.
+  ctx.strokeStyle = 'rgba(18,20,24,0.5)';
+  for (const off of [-7, 7]) {
+    const a = project(x0 + 130, RUNWAY.centreY + off, RUNWAY.elevationFt);
+    const b = project(x0 + 620, RUNWAY.centreY + off, RUNWAY.elevationFt);
+    if (a && b) {
+      ctx.lineWidth = Math.max(2, a.scale * 4);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+  }
+  // Aiming-point bars: the two fat white blocks pilots aim between.
+  for (const off of [-11, 11]) {
+    const bar = project.polygon([
+      [x0 + 300, RUNWAY.centreY + off - 3.5], [x0 + 400, RUNWAY.centreY + off - 3.5],
+      [x0 + 400, RUNWAY.centreY + off + 3.5], [x0 + 300, RUNWAY.centreY + off + 3.5],
+    ].map(([x, y]) => [x, y, RUNWAY.elevationFt]));
+    if (bar) poly(ctx, bar, '#f4f6f8');
+  }
+  // Approach light sequencer west of the 09 threshold: a line of
+  // white bars with one bright flash racing toward the runway, so
+  // final approach reads instantly even behind the aircraft.
+  for (let i = 0; i < 6; i += 1) {
+    const ax = x0 - 70 - i * 85;
+    const p = project(ax, RUNWAY.centreY, RUNWAY.elevationFt + 6);
+    if (!p) continue;
+    const flash = Math.floor(t * 2.2) % 6 === (5 - i);
+    ctx.fillStyle = flash ? '#ffffff' : 'rgba(255,240,200,0.85)';
+    ctx.shadowColor = '#ffe9a0';
+    ctx.shadowBlur = flash ? 20 : 7;
+    const bw = Math.max(3, p.scale * 16);
+    ctx.fillRect(p.x - bw / 2, p.y - 2, bw, Math.max(2, p.scale * 2.4));
+    ctx.shadowBlur = 0;
+  }
   // Bright white edge lines so the strip reads at a glance.
   ctx.strokeStyle = '#ffffff';
   for (const yy of [y0 + 1.5, y1 - 1.5]) {
@@ -277,22 +392,45 @@ function paintObjects(ctx, project, t) {
   const lhP = project(lh.x, lh.y, terrainHeightFt(lh.x, lh.y));
   if (lhP && lhP.depth < 5200) items.push({ kind: 'lighthouse', p: lhP });
   items.sort((a, b) => b.p.depth - a.p.depth);
+  let lighthouseLabel = null;   // drawn last, never buried by houses
 
   for (const item of items) {
     const { p } = item;
     if (item.kind === 'tree') {
+      // Layered pine: trunk, three shaded tiers, dawn-lit edge.
       const s = Math.min(36, Math.max(2, p.scale * 15 * item.tree.s));
-      ctx.fillStyle = '#2f6b3a';
+      ctx.fillStyle = 'rgba(24,40,24,0.35)';
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y - s * 2.1);
-      ctx.lineTo(p.x - s * 0.62, p.y);
-      ctx.lineTo(p.x + s * 0.62, p.y);
-      ctx.closePath(); ctx.fill();
+      ctx.ellipse(p.x + s * 0.35, p.y, s * 0.75, s * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5a4030';
+      ctx.fillRect(p.x - s * 0.07, p.y - s * 0.4, s * 0.14, s * 0.4);
+      const tiers = [[0.68, 0, 1.05], [0.54, 0.62, 1.62], [0.38, 1.18, 2.15]];
+      for (const [halfW, base, top] of tiers) {
+        ctx.fillStyle = '#2f6b3a';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - s * top);
+        ctx.lineTo(p.x - s * halfW, p.y - s * base);
+        ctx.lineTo(p.x + s * halfW, p.y - s * base);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,190,120,0.35)';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - s * top);
+        ctx.lineTo(p.x + s * halfW, p.y - s * base);
+        ctx.lineTo(p.x + s * halfW * 0.35, p.y - s * base);
+        ctx.closePath(); ctx.fill();
+      }
     } else if (item.kind === 'house') {
       const w = Math.min(56, Math.max(3, p.scale * item.house.w));
       const h = Math.min(66, Math.max(3, p.scale * item.house.h));
       ctx.fillStyle = '#f2e4c8';
       ctx.fillRect(p.x - w / 2, p.y - h, w, h);
+      ctx.fillStyle = 'rgba(150,110,80,0.45)';   // shaded side wall
+      ctx.fillRect(p.x + w * 0.18, p.y - h, w * 0.32, h);
+      if (w > 14) {  // door under the lit windows
+        ctx.fillStyle = '#6b4632';
+        ctx.fillRect(p.x - w * 0.09, p.y - h * 0.42, w * 0.18, h * 0.42);
+      }
       ctx.fillStyle = item.house.roof;
       ctx.beginPath();
       ctx.moveTo(p.x - w * 0.62, p.y - h);
@@ -327,18 +465,25 @@ function paintObjects(ctx, project, t) {
       ctx.lineTo(p.x + Math.cos(beam) * w * 9, lampY + Math.sin(beam) * w * 9 - w);
       ctx.lineTo(p.x + Math.cos(beam) * w * 9, lampY + Math.sin(beam) * w * 9 + w);
       ctx.closePath(); ctx.fill();
-      if (p.depth < 2400) {
-        ctx.font = 'bold 16px "Trebuchet MS", sans-serif';
-        const label = 'Lighthouse';
-        const lw = ctx.measureText(label).width + 16;
-        ctx.fillStyle = 'rgba(10,20,32,0.72)';
-        ctx.fillRect(p.x - lw / 2, lampY - 44, lw, 25);
-        ctx.fillStyle = '#ffe9b0';
-        ctx.textAlign = 'center';
-        ctx.fillText(label, p.x, lampY - 26);
-        ctx.textAlign = 'left';
+      if (p.depth < 2400 && p.x > 80 && p.x < W - 80) {
+        lighthouseLabel = { x: p.x, y: lampY };
       }
     }
+  }
+  if (lighthouseLabel) {
+    ctx.font = 'bold 16px "Trebuchet MS", sans-serif';
+    const label = 'Lighthouse';
+    const lw = ctx.measureText(label).width + 16;
+    // Clamp on-screen: the label never clips at the frame edge.
+    const lx = Math.min(W - lw / 2 - 6, Math.max(lw / 2 + 6, lighthouseLabel.x));
+    ctx.fillStyle = 'rgba(10,20,32,0.78)';
+    ctx.beginPath();
+    ctx.roundRect(lx - lw / 2, lighthouseLabel.y - 44, lw, 25, 6);
+    ctx.fill();
+    ctx.fillStyle = '#ffe9b0';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, lx, lighthouseLabel.y - 26);
+    ctx.textAlign = 'left';
   }
 }
 
@@ -353,16 +498,54 @@ function paintRings(ctx, state, project, t) {
     const isTarget = target && target.n === ring.n;
     const r = Math.max(7, p.scale * ring.radiusM * 0.62);
     const pulse = isTarget ? 1 + Math.sin(t * 4) * 0.05 : 1;
+    if (isTarget && !done) {
+      // Light pillar from the target ring down to the ground, so the
+      // objective is findable from anywhere on the island.
+      const foot = project(ring.x, ring.y, terrainHeightFt(ring.x, ring.y));
+      if (foot) {
+        const beam = ctx.createLinearGradient(0, p.y, 0, foot.y);
+        beam.addColorStop(0, 'rgba(255,210,62,0.34)');
+        beam.addColorStop(1, 'rgba(255,210,62,0.02)');
+        ctx.fillStyle = beam;
+        const bw = Math.max(3, r * 0.16);
+        ctx.beginPath();
+        ctx.moveTo(p.x - bw, p.y);
+        ctx.lineTo(p.x + bw, p.y);
+        ctx.lineTo(foot.x + bw * 2.2, foot.y);
+        ctx.lineTo(foot.x - bw * 2.2, foot.y);
+        ctx.closePath(); ctx.fill();
+      }
+    }
     ctx.save();
     ctx.globalAlpha = done ? 0.35 : 1;
     ctx.strokeStyle = done ? '#9fe8b0' : isTarget ? '#ffd23e' : '#7fd4ff';
     ctx.lineWidth = Math.max(2.5, p.scale * (isTarget ? 7 : 5));
     ctx.shadowColor = ctx.strokeStyle;
-    ctx.shadowBlur = isTarget ? 22 : 10;
+    ctx.shadowBlur = isTarget ? 26 : 10;
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r * pulse, r * 0.82 * pulse, 0, 0, Math.PI * 2);
     ctx.stroke();
+    // Inner echo ring + orbiting marker dots on the target.
+    ctx.globalAlpha = done ? 0.2 : 0.55;
+    ctx.lineWidth = Math.max(1.5, p.scale * 2.4);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r * 0.84 * pulse, r * 0.69 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
+    if (isTarget && !done) {
+      ctx.fillStyle = '#fff3c4';
+      ctx.shadowColor = '#ffd23e';
+      ctx.shadowBlur = 12;
+      for (let i = 0; i < 8; i += 1) {
+        const ang = t * 1.6 + i * Math.PI / 4;
+        ctx.beginPath();
+        ctx.arc(p.x + Math.cos(ang) * r * pulse,
+          p.y + Math.sin(ang) * r * 0.82 * pulse,
+          Math.max(2, p.scale * 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    }
     if (!done && p.depth < 3400) {
       const label = isTarget
         ? `▼ RING ${ring.n} · ${ring.label} · ${Math.round(distanceTo(state, ring))} m`
@@ -405,9 +588,28 @@ function paintPlane(ctx, state, t) {
   ctx.translate(cx, cy);
   ctx.rotate(state.bankDeg * Math.PI / 180 * 0.92);
   const blink = Math.sin(t * 5.2) > 0.55;
+  // Wingtip vapour trails when fast and airborne: speed you can see.
+  if (state.phase === 'flying' && state.speedKt > 62) {
+    for (const side of [-1, 1]) {
+      const trail = ctx.createLinearGradient(side * 224, 38, side * 300, 150);
+      trail.addColorStop(0, 'rgba(255,255,255,0.55)');
+      trail.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.strokeStyle = trail;
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(side * 224, 38);
+      ctx.quadraticCurveTo(side * 258, 92, side * 296, 152);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
   // Wings with red mail stripes and lit nav lights.
   for (const side of [-1, 1]) {
-    ctx.fillStyle = '#f4f1e8';
+    const wingGrad = ctx.createLinearGradient(0, -6, 0, 50);
+    wingGrad.addColorStop(0, '#fffdf4');
+    wingGrad.addColorStop(1, '#d9d2bf');
+    ctx.fillStyle = wingGrad;
     ctx.beginPath();
     ctx.moveTo(side * 26, -6);
     ctx.lineTo(side * 218, 26);
@@ -445,6 +647,18 @@ function paintPlane(ctx, state, t) {
   ctx.bezierCurveTo(-14, 108, -26, 78, -30, 34);
   ctx.bezierCurveTo(-36, -30, -30, -96, 0, -118);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(70,76,88,0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Cabin windows marching down the fuselage.
+  ctx.fillStyle = '#33566e';
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i += 1) {
+      ctx.beginPath();
+      ctx.ellipse(side * (24 - i * 2.5), -14 + i * 17, 3.6, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   // Red cheatline + mail roundel.
   ctx.fillStyle = '#c73e33';
   ctx.fillRect(-31, 18, 62, 9);
@@ -466,6 +680,15 @@ function paintPlane(ctx, state, t) {
   ctx.lineTo(-20, -30);
   ctx.bezierCurveTo(-26, -52, -22, -88, 0, -96);
   ctx.fill();
+  // Dawn glint streak across the glass.
+  ctx.strokeStyle = 'rgba(255,246,220,0.85)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-13, -84);
+  ctx.quadraticCurveTo(-4, -62, -9, -40);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
   // Propeller blur disc at the nose.
   if (state.throttle > 0.03 || state.speedKt > 8) {
     ctx.fillStyle = 'rgba(40,44,52,0.20)';
@@ -520,9 +743,16 @@ export function paintWorld(ctx, state, t) {
   ctx.fillStyle = '#2e7fa8';
   ctx.fillRect(0, project.horizonY, W, H - project.horizonY);
   paintTerrain(ctx, project);
+  paintSeaGlitter(ctx, state, project, t);
   paintRunway(ctx, state, project, t);
   paintObjects(ctx, project, t);
   paintRings(ctx, state, project, t);
   paintShadow(ctx, state, project);
   paintPlane(ctx, state, t);
+  // Warm dawn grade + soft vignette: depth without hiding the HUD.
+  const vig = ctx.createRadialGradient(W / 2, 330, 340, W / 2, 360, 860);
+  vig.addColorStop(0, 'rgba(255,180,110,0)');
+  vig.addColorStop(1, 'rgba(24,16,38,0.30)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, 588);
 }

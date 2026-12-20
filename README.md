@@ -15,7 +15,14 @@ recognisable terrain: sea, sandy shore, patchwork fields, a village with
 lit windows, a sweeping lighthouse, hills, and the runway with threshold
 markings, edge lights and PAPI glide lights. The aircraft stays big and
 centre-frame with banking wings, prop blur, lit nav lights and a ground
-shadow, above a lit instrument panel.
+shadow, above a lit instrument panel. The dawn world is painted live:
+shaded clouds with lit tops, fading stars, a bird skein, sun glitter on
+the sea, hedgerow-seamed fields, layered pines, a light pillar and
+orbiting markers on the target ring, wingtip vapour trails at speed,
+approach-light sequencer, aiming-point bars and rubber touchdown
+streaks on the runway. Instruments go beyond the basics: vertical-speed
+and stall-margin readouts under altitude and speed, plus a live
+attitude ball that rolls and pitches with the aircraft.
 
 ## How to play
 
